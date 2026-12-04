@@ -176,6 +176,7 @@ def speedeondatacom(dataRow, website_name, in_user_email, run_mode) :
             Code = result["code"]
         except Exception as e:
             print("Error: ", str(e))
+            raise
         audio_reponse_input = iframe_container1.ele("tag:input@@id=audio-response")
         _human_type2(audio_reponse_input, Code)
 

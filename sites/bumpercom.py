@@ -170,6 +170,7 @@ def bumpercom(dataRow, website_name, in_user_email, run_mode) :
 
         except Exception as e:
             print(e)
+            raise
 
         __import__("lib.broker_helpers", fromlist=["set_turnstile_response"]).set_turnstile_response(page, Code)
 

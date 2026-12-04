@@ -144,6 +144,7 @@ def dataveriacom(dataRow, website_name, in_user_email, run_mode) :
                 print(code)
             except Exception as e:
                 print("Error: ", str(e))
+                raise
 
             captcha_div = page.ele("tag:div@@id=g-recaptcha")
             print(captcha_div)

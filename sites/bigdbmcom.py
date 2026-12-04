@@ -146,6 +146,7 @@ def bigdbmcom(dataRow, website_name, in_user_email, run_mode) :
             Code = result["code"]
         except Exception as e:
             print("Error: ", str(e))
+            raise
 
 
         iframe_container = page.ele("tag:iframe@@title=reCAPTCHA")

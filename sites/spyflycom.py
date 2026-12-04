@@ -155,6 +155,7 @@ def spyflycom(dataRow, website_name, in_user_email, run_mode) :
 
         except Exception as e:
             print(e)
+            raise
 
         sleep(0.3)
 

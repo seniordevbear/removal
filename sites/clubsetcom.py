@@ -133,6 +133,7 @@ def clubsetcom(dataRow, website_name, in_user_email, run_mode) :
                                 
             except Exception as e:
                 pass
+                raise
             
             turnstile_response_element = page.ele("tag:input@@name=cf_captcha_token")
             # turnstile_response_element.set.attr("value", Code)

@@ -154,6 +154,7 @@ def internetbrandscom(dataRow, website_name, in_user_email, run_mode) :
 
         except Exception as e:
           pass
+          raise
 
         #Input code
         code=page.ele('tag:input@@id=captchaCode')

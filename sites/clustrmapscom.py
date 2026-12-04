@@ -119,6 +119,7 @@ def clustrmapscom(dataRow, website_name, in_user_email, run_mode) :
             Code = result["code"]
         except Exception as e:
             print("Error: ", str(e))
+            raise
 
         page.wait.ele_displayed("tag:iframe@@title=reCAPTCHA")
         sleep(1)

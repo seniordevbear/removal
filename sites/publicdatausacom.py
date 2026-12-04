@@ -120,6 +120,7 @@ def publicdatausacom(dataRow, website_name, in_user_email, run_mode) :
             Code = result["code"]
         except Exception as e:
             pass
+            raise
 
         textarea_token = page.ele("tag:textarea@@id=g-recaptcha-response")
         textarea_token.set.innerHTML(Code)

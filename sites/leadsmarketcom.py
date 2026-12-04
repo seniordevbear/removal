@@ -129,6 +129,7 @@ def leadsmarketcom(dataRow, website_name, in_user_email, run_mode) :
             print(code)
         except Exception as e:
             print("Error:", str(e))
+            raise
         sleep(1)
 
         recaptchaToken_input = form_container.ele("tag:input@@name=recaptchaToken")

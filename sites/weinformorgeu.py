@@ -121,6 +121,7 @@ def weinformorgeu(dataRow, website_name, in_user_email, run_mode) :
                 f.write(f"Error while processing weinform.org (EU) removal for {dataRow.get('Name', '')}: {e}\n")
         except Exception:
             error_path = screentShotDir
+            raise
         try :
             # response = requests.get(errorConfirmationApi, timeout=10)
             print("Error Confirmation API is sent successfully!")

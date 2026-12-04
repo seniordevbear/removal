@@ -142,6 +142,7 @@ def virtorycom(dataRow, website_name, in_user_email, run_mode) :
                 Code = result["code"]
             except Exception as e:
                 print("Error: ", str(e))
+                raise
 
             captcha_token_input = page.ele("tag:input@@name=cf_captcha_token")
             captcha_token_input.set.attr("value", Code)

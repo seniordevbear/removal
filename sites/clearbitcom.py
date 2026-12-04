@@ -157,6 +157,7 @@ def clearbitcom(dataRow, website_name, in_user_email, run_mode) :
             print(Code)
         except Exception as e:
             pass
+            raise
 
         captcha_iframe = page.ele("tag:iframe@@title=Widget containing checkbox for hCaptcha security challenge")
         captcha_iframe.set.attr("data-hcaptcha-response", Code)

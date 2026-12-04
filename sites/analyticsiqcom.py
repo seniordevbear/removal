@@ -129,6 +129,7 @@ def fill_input_data(page, dataRow) :
 
     except Exception as e:
         print(e)
+        raise
 
     #Input code
     code=page.ele('tag:input@@id=captchaCode')

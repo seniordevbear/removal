@@ -100,6 +100,7 @@ def fill_input_data(page, dataRow) :
         Code = result["code"]
     except Exception as e:
         pass
+        raise
 
     iframe_container = page.ele("tag:iframe@@title=reCAPTCHA")
     recaptcha_input_token = iframe_container.ele("tag:input@@id=recaptcha-token")

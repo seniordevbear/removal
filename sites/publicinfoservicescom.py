@@ -156,6 +156,7 @@ def publicinfoservicescom(dataRow, website_name, in_user_email, run_mode) :
 
         except Exception as e:
             pass
+            raise
         sleep(0.3)
 
         captcha_widget_div = page.ele("tag:div@@data-theme=light")

@@ -98,6 +98,7 @@ def _ensure_checkbox_checked(page: ChromiumPage, selectors: list[str], retries: 
                 return True
         except Exception:
             pass
+            raise
         try:
             ele.click()
             _human_pause(0.3, 0.8)
@@ -253,6 +254,7 @@ def _write_login_debug(page: ChromiumPage, stage: str) -> tuple[str, str]:
         html = page.html or ""
     except Exception:
         html = ""
+        raise
 
     try:
         with open(html_path, "w", encoding="utf-8") as f:
@@ -265,6 +267,7 @@ def _write_login_debug(page: ChromiumPage, stage: str) -> tuple[str, str]:
         current_url = page.url or ""
     except Exception:
         current_url = ""
+        raise
 
     print(f"[pimeyes-debug] stage={stage} url={current_url}")
     print(f"[pimeyes-debug] screenshot={shot_path}")

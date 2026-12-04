@@ -290,6 +290,11 @@ def _page_load_failure(page):
     return None
 
 
+class BrowserLaunchTimeout(Exception):
+    """Chrome did not start in time. A machine fault, not a broker result:
+    the row goes back to the queue untouched (see _process_removal_row)."""
+
+
 try:
     import inspect as _inspect_get
     from DrissionPage import ChromiumPage as _CPG
@@ -326,6 +331,7 @@ try:
     from DrissionPage import ChromiumPage as _CP
     _orig_cp_init = _CP.__init__
     _PD_ELE_TIMEOUT = float(os.getenv("PD_ELEMENT_TIMEOUT", "20"))
+    _PD_LAUNCH_TIMEOUT = float(os.getenv("PD_BROWSER_LAUNCH_TIMEOUT", "120"))
     # Only patch if this DrissionPage's constructor really takes `timeout`
     # (4.1.0.18: ChromiumPage(addr_or_opts=None, tab_id=None, timeout=None)).
     # Injecting an unknown kwarg would break EVERY browser launch, so verify
@@ -336,7 +342,34 @@ try:
     def _cp_init_with_timeout(self, *a, **kw):
         if "timeout" not in kw and len(a) < 3:
             kw["timeout"] = _PD_ELE_TIMEOUT
-        _orig_cp_init(self, *a, **kw)
+        # The `timeout` above is DrissionPage's ELEMENT timeout. It does
+        # nothing for the launch, and _orig_cp_init blocks forever when
+        # Chrome never answers on its debug port - a leftover browser holding
+        # the profile, an exhausted machine, a wedged chromedriver. Five of
+        # the eight stall dumps on 30 Nov / 1 Dec had every worker parked on
+        # exactly this line across unrelated brokers, which is a machine
+        # fault, not a broker fault. capture_forms.py already guards its own
+        # launch at 120 s; the same guard belongs here, where 649 scripts
+        # build their page. The thread still initialises THIS object, so a
+        # launch that eventually succeeds is not wasted - it is just no
+        # longer allowed to hold a worker slot while it tries.
+        box = {}
+
+        def _go():
+            try:
+                _orig_cp_init(self, *a, **kw)
+                box["ok"] = True
+            except BaseException as e:            # noqa: BLE001 - re-raised below
+                box["err"] = e
+
+        t = threading.Thread(target=_go, daemon=True, name="chrome-launch")
+        t.start()
+        t.join(_PD_LAUNCH_TIMEOUT)
+        if t.is_alive():
+            raise BrowserLaunchTimeout(
+                "Chrome did not start within %.0fs" % _PD_LAUNCH_TIMEOUT)
+        if "err" in box:
+            raise box["err"]
 
     _CP.__init__ = _cp_init_with_timeout
     log.info("DrissionPage element timeout default raised to %ss", _PD_ELE_TIMEOUT)
@@ -1995,6 +2028,11 @@ def maintenance_loop():
 _DESKTOP_AUTOMATION_BROKERS = {"allantgroupcom", "digitalsegmentcom"}
 
 DESKTOP_GATE_MAX_WAIT = _get_env_float("DESKTOP_GATE_MAX_WAIT", 600.0)
+# How long a pyautogui job may HOLD the desktop before it is presumed wedged.
+# The acquire was bounded in Oct; the hold never was, which is what actually
+# froze the pool (see browser()). Generous: a real desktop row finishes in
+# well under two minutes.
+DESKTOP_GATE_MAX_HOLD = _get_env_float("DESKTOP_GATE_MAX_HOLD", 900.0)
 
 
 class DesktopBusy(Exception):
@@ -2007,6 +2045,7 @@ class _DesktopGate:
         self._readers = 0
         self._writers_waiting = 0
         self._writer_active = False
+        self._writer_since = None
 
     @contextlib.contextmanager
     def browser(self):
@@ -2025,8 +2064,33 @@ class _DesktopGate:
         it rather than failing it if it still loses.
         """
         with self._cv:
+            deadline = time.time() + DESKTOP_GATE_MAX_WAIT
             while self._writer_active:
-                self._cv.wait()
+                # 2026-12-04: this wait was unbounded, and the writer's hold
+                # was never bounded either. digitalsegmentcom took the gate,
+                # hung inside pyautogui typing, and _writer_active stayed True
+                # forever: the stall dumps at 00:00, 00:26 and 00:51 on 1 Dec
+                # each show four workers parked on this line and one inside
+                # digitalsegmentcom's fill_input_data. Abandoning the row's
+                # future does not clear the flag - nothing can kill the
+                # thread - so the whole pool, spare threads included, was dead
+                # until someone restarted the process. A writer that has held
+                # the desktop past the cap is treated as abandoned.
+                held = time.time() - (self._writer_since or time.time())
+                if held > DESKTOP_GATE_MAX_HOLD:
+                    log.error("desktop gate: writer has held it for %.0fs "
+                              "(cap %.0fs) and is presumed wedged - reclaiming "
+                              "so browser jobs can run", held, DESKTOP_GATE_MAX_HOLD)
+                    self._writer_active = False
+                    self._writer_since = None
+                    self._cv.notify_all()
+                    break
+                left = deadline - time.time()
+                if left <= 0:
+                    raise DesktopBusy(
+                        "a desktop job has held the gate for %.0fs; this row "
+                        "goes back to the queue" % held)
+                self._cv.wait(timeout=min(left, 5.0))
             self._readers += 1
         try:
             yield
@@ -2067,11 +2131,13 @@ class _DesktopGate:
                 self._writers_waiting -= 1
                 self._cv.notify_all()
             self._writer_active = True
+            self._writer_since = time.time()
         try:
             yield
         finally:
             with self._cv:
                 self._writer_active = False
+                self._writer_since = None
                 self._cv.notify_all()
 
 
@@ -2394,6 +2460,13 @@ def _process_removal_row(row):
             # pacing interval.
             last_removal_processed_at.set(user_id_str, time.time())
         except DesktopBusy as e:
+            log.warning("removal row id=%s %s: %s — requeued", row["id"], row["target_domain"], e)
+            _set_step(conn, row["id"], 0)
+            last_removal_processed_at.set(user_id_str, time.time())
+        except BrowserLaunchTimeout as e:
+            # Chrome, not the broker. Counting this as a domain crash would
+            # trip three innocent brokers off the selection for the rest of
+            # the day every time the machine got busy.
             log.warning("removal row id=%s %s: %s — requeued", row["id"], row["target_domain"], e)
             _set_step(conn, row["id"], 0)
             last_removal_processed_at.set(user_id_str, time.time())

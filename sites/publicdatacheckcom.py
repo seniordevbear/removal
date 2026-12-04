@@ -54,6 +54,7 @@ def publicdatacheckcom(dataRow, website_name, in_user_email, run_mode):
                     ln = page.ele("css:#" + fid, timeout=3)
             except Exception:
                 ln = None
+                raise
             if not ln:
                 ln = page.ele(
                     "xpath://label[contains(.,'Last Name')]/following::input[1]",

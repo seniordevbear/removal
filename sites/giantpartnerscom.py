@@ -138,6 +138,7 @@ def giantpartnerscom(dataRow, website_name, in_user_email, run_mode) :
           print('Captcha is solve. Code:',Code)
         except Exception as e:
           pass
+          raise
         iframe_container = page.ele("tag:iframe@@id=hs-form-iframe-0")
         sleep(0.5)
         form_container = iframe_container.ele("tag:form")

@@ -126,6 +126,7 @@ def limeleadscom(dataRow, website_name, in_user_email, run_mode) :
             Code = result["code"]
         except Exception as e:
             print("Error: ", str(e))
+            raise
 
         textarea_token = page.ele("tag:textarea@@name=g-recaptcha-response")
         print(textarea_token)

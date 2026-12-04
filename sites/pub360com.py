@@ -163,6 +163,7 @@ def pub360com(dataRow, website_name, in_user_email, run_mode):
                 print("Captcha is solved.")
             except Exception as e:
                 print("Error: ", str(e))
+                raise
 
             token_input1 = page.ele("tag:input@@name=cf-turnstile-response")
             page.run_js("arguments[0].value=arguments[1];", token_input1, Code)

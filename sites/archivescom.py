@@ -93,6 +93,7 @@ def fill_input_data(page, dataRow) :
             sleep(0.5)
     except Exception:
         picked = False
+        raise
     if not picked:
         page.run_js(
             "var h=document.getElementById('OptoutAddress1');"

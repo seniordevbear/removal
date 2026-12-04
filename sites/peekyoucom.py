@@ -138,6 +138,7 @@ def peekyoucom(dataRow, website_name, in_user_email, run_mode) :
             print(result)
         except Exception as e:
             print(e)
+            raise
 
         captcha_iframe = page.ele("tag:iframe@@title=Widget containing checkbox for hCaptcha security challenge")
 

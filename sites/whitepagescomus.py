@@ -125,6 +125,7 @@ def whitepagescomus(dataRow, website_name, in_user_email, run_mode) :
                 f.write(f"Error while processing whitepages.com (US) removal for {dataRow.get('Name', '')}: {e}\n")
         except Exception:
             pass  # don't let an unwritable scratch dir mask the real broker error
+            raise
         try :
             # response = requests.get(errorConfirmationApi, timeout=10)
             print("Error Confirmation API is sent successfully!")

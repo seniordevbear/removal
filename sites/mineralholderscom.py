@@ -141,6 +141,7 @@ def mineralholderscom(dataRow, website_name, in_user_email, run_mode) :
             print(result)
         except Exception as e:
             pass
+            raise
 
         page.run_js(
             "var t=arguments[0];"

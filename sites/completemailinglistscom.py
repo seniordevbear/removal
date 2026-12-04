@@ -61,6 +61,7 @@ def _hs_form(page, timeout=30):
                 f = page.ele(sel, timeout=2)
             except Exception:
                 f = None
+                raise
             if f:
                 return f
         sleep(2)
