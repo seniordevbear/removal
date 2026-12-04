@@ -825,7 +825,7 @@ def run_arrests_org_optout(broker_name, dataRow, run_mode="non-headless"):
     address_line_1 = (dataRow.get("Address") or dataRow.get("Street") or "").strip()
     city = (dataRow.get("City") or "").strip()
     state = _state_full_name(dataRow.get("State") or "")
-    zipc = (dataRow.get("Zipcode") or "").strip()
+    zipc = normalise_zip(dataRow.get("Zipcode"))
 
     # 2026-10-12: the *courtrecords.us sites have no portal at all, so this
     # helper always ends up sending a CCPA e-mail for them. When that daily
@@ -838,6 +838,15 @@ def run_arrests_org_optout(broker_name, dataRow, run_mode="non-headless"):
         raise CCPADailyLimitReached(
             broker_name + ": CCPA e-mail budget spent for today; "
             "this broker has no portal, so there is nothing else to try")
+
+    # 2026-12-04: 505 rows on this family were submitted with no address, no
+    # city, no state and no ZIP, bounced by the portal, and recorded as step 3
+    # - a broken script - when the truth is that we never had the data. The
+    # pre-submit guard only reads what the page rendered, so it could not help
+    # here. The portal marks the whole address block required, so a profile
+    # with none of it is missing PII before a browser is worth launching.
+    if not any((address_line_1, city, state, zipc)):
+        raise missing_pii("Address", "City", "State", "Zipcode")
 
     screenshot_path = None
     with safe_chromium_for_broker(broker_name,
@@ -1794,6 +1803,27 @@ def submission_verdict(page, broker="?", success_phrases=(), timeout=12.0):
         sleep(1)
     raise RuntimeError("%s: no confirmation and no error after submit — treating as NOT submitted "
                        "(forms still on page: %s)" % (broker, last.get("forms", "?")))
+
+
+def normalise_zip(value):
+    """A US ZIP a portal will accept, or "" if there is nothing usable.
+
+    Two shapes in the 30 Nov - 4 Dec logs were posted and bounced with
+    "Address *: Please fill out the field in required format." - a four-digit
+    ZIP whose leading zero had been lost somewhere between the signup form
+    and here ("8908" for La Vegas, NV), and ZIP+4 ("96743-5602") on forms
+    whose ZIP box is five characters. Both are our problem, not the
+    customer's: the data is right, the format is not.
+    """
+    z = str(value or "").strip()
+    if not z:
+        return ""
+    digits = re.sub(r"\D", "", z)
+    if len(digits) == 9:          # ZIP+4 typed with or without the dash
+        digits = digits[:5]
+    if len(digits) == 4:          # leading zero lost (08908 -> 8908)
+        digits = "0" + digits
+    return digits if len(digits) == 5 else ""
 
 
 def unfilled_required_fields(page, limit=8):
