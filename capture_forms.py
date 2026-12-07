@@ -346,6 +346,20 @@ ROUND13 = {
 
 
 
+# 2026-12-07: Google search itself, so the result markup can be READ before
+# anyone writes a parser for it. Our Google scan saves a screenshot and
+# extracts nothing, so the detailed removal request form - the only route that
+# accepts a request filed on someone else's behalf - cannot be filled: it wants
+# exact result URLs. Two searches on google.com plus one on the google.com.hk
+# the live scan actually uses, as a control: that one returns Hong Kong results
+# to US customers.  Run:  python capture_forms.py google
+ROUNDGOOGLE = {
+    "google-name": "https://www.google.com/search?q=%22John+Smith%22",
+    "google-name-city": "https://www.google.com/search?q=%22John+Smith%22+Dallas",
+    "google-name-hk-control": "https://www.google.com.hk/search?q=%22John+Smith%22",
+}
+
+
 # Chrome renders its own error page for a dead host, and round 13 saved six
 # NXDOMAIN pages, a 404, a 503 and a parked gambling site all as "ok" - the
 # navigation succeeded, so nothing looked wrong in the log. Classify what came
@@ -447,7 +461,7 @@ def main():
     ok = fail = 0
     dead = []
     arg = sys.argv[1] if len(sys.argv) > 1 else ""
-    targets = {"round2": ROUND2, "round3": ROUND3, "round4": ROUND4, "round5": ROUND5, "round6": ROUND6, "round7": ROUND7, "round8": ROUND8, "round9": ROUND9, "round10": ROUND10, "round11": ROUND11, "round12": ROUND12, "round13": ROUND13}.get(arg, TARGETS)
+    targets = {"round2": ROUND2, "round3": ROUND3, "round4": ROUND4, "round5": ROUND5, "round6": ROUND6, "round7": ROUND7, "round8": ROUND8, "round9": ROUND9, "round10": ROUND10, "round11": ROUND11, "round12": ROUND12, "round13": ROUND13, "google": ROUNDGOOGLE}.get(arg, TARGETS)
     for broker, url in targets.items():
         try:
             page.get(url, timeout=30)
