@@ -642,7 +642,46 @@ def select_state(select_ele, raw, timeout=4.0):
                     pass
             except Exception:
                 pass
-    raise RuntimeError("no state option matched; tried " + repr(cands))
+
+    # 2026-12-07: exact matching alone is brittle. mediaoceancom raised
+    # "no state option matched; tried ['MD', 'Maryland']" for a profile whose
+    # state is perfectly ordinary - the dropdown simply labels its options
+    # something else ("Maryland (MD)", "MARYLAND", a padded " Maryland").
+    # Read what the select actually offers and match on that before giving up,
+    # and if we still cannot, say what the site listed rather than only what we
+    # tried: the old message could not tell a drifted form from a bad profile.
+    listed = []
+    try:
+        for opt in (select_ele.select.options or []):
+            text = (getattr(opt, "text", "") or "").strip()
+            value = (opt.attr("value") or "").strip() if hasattr(opt, "attr") else ""
+            listed.append((text, value))
+    except Exception:
+        listed = []
+
+    if listed:
+        wanted = {c.strip().lower() for c in cands if c}
+        for text, value in listed:
+            hay = {text.lower(), value.lower()}
+            # exact on either, or the label carries the code: "Maryland (MD)"
+            hit = bool(hay & wanted) or any(
+                w and (hay_item.startswith(w + " ") or ("(" + w + ")") in hay_item)
+                for hay_item in hay for w in wanted
+            )
+            if not hit:
+                continue
+            for method, arg in (("by_text", text), ("by_value", value)):
+                if not arg:
+                    continue
+                try:
+                    getattr(select_ele.select, method)(arg)
+                    return arg
+                except Exception:
+                    pass
+
+    raise RuntimeError(
+        "no state option matched; tried %r; the form offers %r"
+        % (cands, [t or v for t, v in listed][:12] or "no readable <option> list"))
 
 
 def select_onetrust_state(container, raw, timeout=3):
