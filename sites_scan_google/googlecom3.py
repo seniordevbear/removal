@@ -31,6 +31,15 @@ def googlecom3(dataRow, website_name, in_user_email, run_mode) :
     sleep(5)
     
     page.get_screenshot(screenshot_save_path)
+    # 2026-12-07: this scan used to return a screenshot and nothing else, so
+    # 3,824 of 3,855 scan rows had a completely empty data column and the
+    # dashboard could only show a picture. The result list is the part a
+    # customer can act on, and the part Google's removal form needs.
+    try:
+        from lib.google_results import read_google_results, summarise
+        _found = summarise(read_google_results(page), fName, lName)
+    except Exception:
+        _found = None
     page.quit()
 
-    return screenshot_save_path
+    return (screenshot_save_path, _found) if _found else screenshot_save_path

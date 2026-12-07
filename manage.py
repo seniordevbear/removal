@@ -1296,6 +1296,35 @@ def _claim_row(conn, row_id, kind, require_planable=False, attempts=3):
 
 # ----- worker bodies --------------------------------------------------------
 
+def _store_google_findings(conn, row_id, found):
+    """Keep what a google scan saw on the row, under data.google.
+
+    Scans recorded a screenshot path and nothing queryable: 3,824 of 3,855
+    rows had a NULL data column, so nobody could answer "which sites still
+    carry this customer" without opening an image. updated_at is pinned,
+    because a date on a results row should mean the work happened, not that
+    something touched it (the 2 Oct backfill moved 33,852 rows in one second
+    and put dates months out on the public guides).
+    """
+    try:
+        payload = json.dumps(found)[:60000]
+    except Exception:
+        log.exception("google findings not serialisable for row %s", row_id)
+        return
+    cur = conn.cursor()
+    try:
+        _execute_with_lock_retry(
+            cur,
+            "UPDATE results SET data = JSON_SET(COALESCE(data, '{}'), "
+            "'$.google', CAST(%s AS JSON)), updated_at = updated_at WHERE id = %s",
+            (payload, row_id))
+        conn.commit()
+    except Exception:
+        log.exception("could not store google findings for row %s", row_id)
+    finally:
+        cur.close()
+
+
 def process_groups_google_scan():
     """ONE tick — pulls up to 1000 google-scan rows and processes them all.
     Caller loops; we don't loop internally."""
@@ -1319,7 +1348,16 @@ def process_groups_google_scan():
                             row["email"], row["firstname"], row["lastname"],
                             row["city"], row["zip"], row["state"], row["age"],
                         )
+                    # 2026-12-07: a google scan module may now return
+                    # (screenshot_path, findings) instead of just the path.
+                    # Older modules still return a bare string and are
+                    # unaffected, so this stays backward compatible.
+                    found = None
+                    if isinstance(path, (tuple, list)) and len(path) == 2:
+                        path, found = path
                     _set_step(conn, row["id"], 2)
+                    if found:
+                        _store_google_findings(conn, row["id"], found)
                     socketio.emit("complete", {
                         "id": row["id"], "user_id": row["user_id"],
                         "target_domain": row["target_domain"], "kind": 3,
