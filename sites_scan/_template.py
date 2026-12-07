@@ -120,8 +120,14 @@ def highlight_and_shoot(page, element, path):
 
 def run_scan(body):
     """Open a browser, run body(page) -> screenshot path | 'Not Found', always quit."""
-    from DrissionPage import ChromiumPage
-    page = ChromiumPage()
+    from DrissionPage import ChromiumPage, ChromiumOptions
+    # 2026-12-07: this was ChromiumPage(), which attaches to Chrome's default
+    # port. DrissionPage caches one page object per browser id, so concurrent
+    # scans - the loop runs six - received the SAME browser and screenshotted
+    # each other's pages: one customer's search results saved as another
+    # customer's scan. auto_port() gives each worker its own. This is the
+    # template every new scan module is copied from, so it matters twice.
+    page = ChromiumPage(addr_or_opts=ChromiumOptions().auto_port())
     try:
         result = body(page)
         if not result:

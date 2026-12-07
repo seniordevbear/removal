@@ -19,7 +19,13 @@ def spokeocom(dataRow, website_name, in_user_email, run_mode) :
     fName = dataRow["Name"].split()[0] # split string based on space to get first name
     lName = dataRow["Name"].split()[-1]# split string based on space to get last name
     screenshot_save_path = screentShotDir + "\SpokeoCom_" + fName + "-" + lName + ".png"
-    page = ChromiumPage()
+    # 2026-12-07: this was ChromiumPage(), which attaches to Chrome's
+    # default port. DrissionPage caches one page object per browser id, so
+    # concurrent scans - the loop runs six - received the SAME browser and
+    # screenshotted each other's pages: one customer's search results saved
+    # as another customer's scan. auto_port() gives each worker its own.
+    _opts = ChromiumOptions().auto_port()
+    page = ChromiumPage(addr_or_opts=_opts)
     url = f"https://www.spokeo.com/search/{fName}-{lName}"
     page.get(url)
     sleep(1)
