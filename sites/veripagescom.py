@@ -70,7 +70,14 @@ def veripagescom(dataRow, website_name, in_user_email, run_mode) :
         if run_mode == "headless" :
             options.headless()
         #Launch Website
-        page = ChromiumPage()
+        # 2026-12-07: this was ChromiumPage(), which ignores the options
+        # built two lines up and attaches to Chrome's default port.
+        # DrissionPage caches one ChromiumPage per browser id, so two
+        # workers landing on the default port get the SAME page object
+        # and drive each other's tabs - one customer's form filled in
+        # another customer's browser. auto_port() was already called;
+        # the result just was not passed in.
+        page = ChromiumPage(addr_or_opts=options)
         page.get("https://veripages.com/")
 
         sleep(random.uniform(3, 5))
