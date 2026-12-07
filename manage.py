@@ -419,18 +419,31 @@ try:
     # the call rather than passing a kwarg, so it does not depend on what
     # solve() happens to accept in the installed version.
     _HC_TIMEOUT = float(os.getenv("CAPTCHA_HCAPTCHA_TIMEOUT", "240"))
-    if hasattr(_TC, "hcaptcha"):
+    # Only wrap when solve() really accepts a timeout argument to forward.
+    _TC_SOLVE_TAKES_TIMEOUT = (
+        hasattr(_TC, "solve")
+        and "timeout" in _inspect2.signature(_TC.solve).parameters
+    )
+    if hasattr(_TC, "hcaptcha") and _TC_SOLVE_TAKES_TIMEOUT:
         _orig_hcaptcha = _TC.hcaptcha
 
         def _hcaptcha_with_longer_ceiling(self, *a, **kw):
-            _was = getattr(self, "defaultTimeout", None)
-            try:
-                if _was is not None and _was < _HC_TIMEOUT:
-                    self.defaultTimeout = _HC_TIMEOUT
-                return _orig_hcaptcha(self, *a, **kw)
-            finally:
-                if _was is not None:
-                    self.defaultTimeout = _was
+            # 2026-12-07: this used to raise self.defaultTimeout around the
+            # call. 2captcha-python 1.5.1 stores that value as
+            # self.default_timeout - snake_case - so the getattr returned
+            # None, the guard never fired, and the assignment created an
+            # attribute nothing reads. The 240 s ceiling had therefore never
+            # once applied: every hCaptcha ran at the stock 120 s, which is
+            # exactly what this patch was written to prevent. 35 of the 42
+            # solve timeouts in the 4-7 Dec logs are hCaptcha at "timeout
+            # 120.0 exceeded".
+            #
+            # solve() takes the ceiling as an ordinary argument
+            # (timeout = float(timeout or self.default_timeout)) and
+            # hcaptcha() forwards **kwargs straight to it, so passing the
+            # value cannot be defeated by an attribute rename later.
+            kw.setdefault("timeout", _HC_TIMEOUT)
+            return _orig_hcaptcha(self, *a, **kw)
 
         _TC.hcaptcha = _hcaptcha_with_longer_ceiling
 
@@ -441,7 +454,8 @@ try:
     # unexpected keyword argument", so every broker that solves a captcha
     # failed before opening the page: 11 of the 22 failures on the afternoon
     # of 14 Oct. The ceiling lives in _HC_TIMEOUT alone.
-    log.info("captcha solve ceiling: %s (hcaptcha %.0fs)", _TC_APPLY, _HC_TIMEOUT)
+    log.info("captcha solve ceiling: %s (hcaptcha %.0fs, passed as an argument: %s)",
+             _TC_APPLY, _HC_TIMEOUT, _TC_SOLVE_TAKES_TIMEOUT)
 except Exception as _e:
     log.warning("twocaptcha timeout patch skipped (stock 600s reCAPTCHA ceiling stays): %s", _e)
 
@@ -2149,6 +2163,38 @@ _desktop_gate = _DesktopGate()
 _inflight_users = set()
 _inflight_lock = threading.Lock()
 
+# How many workers may sit on the SAME broker at once.
+#
+# 2026-12-07: four stall dumps between 00:00 and 02:00, and in every one most
+# of the five slots were inside a single broker - three on
+# privatenumbercheckercom, three on buyerlinkcom, two on privateeyecom. One
+# slow or unresponsive site therefore took the whole pool with it and nothing
+# finished for 12 to 25 minutes at a stretch. There was a guard for this
+# shape per USER (one row at a time) but none per broker, even though a
+# broker is the thing that actually hangs. Rows for a capped broker are kept
+# for the next pass exactly like paced rows, so nothing is dropped - the
+# slots go to other brokers meanwhile.
+REMOVAL_MAX_PER_DOMAIN = max(1, _get_env_int("REMOVAL_MAX_PER_DOMAIN", 2))
+_inflight_domains = {}
+
+
+def _domain_slot_take(domain):
+    """Reserve a slot for this broker. False when it is already at the cap."""
+    with _inflight_lock:
+        if _inflight_domains.get(domain, 0) >= REMOVAL_MAX_PER_DOMAIN:
+            return False
+        _inflight_domains[domain] = _inflight_domains.get(domain, 0) + 1
+        return True
+
+
+def _domain_slot_release(domain):
+    with _inflight_lock:
+        n = _inflight_domains.get(domain, 0) - 1
+        if n > 0:
+            _inflight_domains[domain] = n
+        else:
+            _inflight_domains.pop(domain, None)
+
 # A broker crash is NOT a result. Previously every exception went straight to
 # step=3 — the same step as "person not found on that site" — so customer
 # reports counted CAPTCHA hiccups and site redesigns as completed checks.
@@ -2504,6 +2550,7 @@ def _process_removal_row(row):
                 log.exception("conn.close failed (removal worker)")
         with _inflight_lock:
             _inflight_users.discard(user_id_str)
+        _domain_slot_release(row["target_domain"])
 
 
 _ccpa_exclusion_logged = [0]  # how many brokers were excluded last tick (log on change)
@@ -2624,6 +2671,7 @@ def process_groups_removal():
                 never_started = f.cancel()
                 with _inflight_lock:
                     _inflight_users.discard(str(row["user_id"]))
+                _domain_slot_release(row["target_domain"])
                 if never_started:
                     _settle(row, 0)
                     log.warning("removal: row id=%s %s never started in %.0fs - requeued",
@@ -2715,6 +2763,11 @@ def process_groups_removal():
                         kept.append(row)   # one row per user at a time
                         continue
                     _inflight_users.add(user_id_str)
+                if not _domain_slot_take(row["target_domain"]):
+                    with _inflight_lock:
+                        _inflight_users.discard(user_id_str)
+                    kept.append(row)       # broker already at its cap
+                    continue
                 inflight[pool.submit(_process_removal_row, row)] = (row, time.time())
                 slots -= 1
             queue = kept
