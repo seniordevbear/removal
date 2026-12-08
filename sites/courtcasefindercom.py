@@ -103,22 +103,24 @@ def courtcasefindercom(dataRow, website_name, in_user_email, run_mode) :
 
         sleep(random.uniform(3, 5))
 
-        fName_input = page.ele("tag:input@@id:fname")
+        # 2026-12-08: fields renamed (id:fname/lname/city -> firstName/lastName/city,
+        # confirmed from a live capture). The form is otherwise the same search flow.
+        fName_input = page.ele("tag:input@@id=firstName")
         fName_input.click()
         print("typing the first name...")
         sleep(random.uniform(0.1,0.5))
         _human_type2(fName_input, fName)
 
-        lName_input = page.ele("tag:input@@id:lname")
+        lName_input = page.ele("tag:input@@id=lastName")
         lName_input.click()
         print("typing the last name...")
         sleep(random.uniform(0.1,0.5))
         _human_type2(lName_input, lName)
 
-        state_select = page.ele("tag:select@@id:state")
+        state_select = page.ele("tag:select@@id=state")
         __import__("lib.broker_helpers", fromlist=["select_state"]).select_state(state_select, dataRow["State"])
         
-        city_input = page.ele("tag:input@@id:city")
+        city_input = page.ele("tag:input@@id=city")
         city_input.click()
         print("typing the city name...")
         sleep(random.uniform(0.1,0.5))
