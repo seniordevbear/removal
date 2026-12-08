@@ -1,3 +1,4 @@
+from lib.email_sender import FROM_EMAIL as _AGENT_EMAIL  # 2026-12-08: form email is ours, never the customer
 from DrissionPage import ChromiumPage, ChromiumOptions
 from time import sleep
 import json
@@ -54,7 +55,7 @@ def fill_input_data(page, dataRow) :
     email_input.click()
     print("typing the email...")
     sleep(random.uniform(0.1,0.5))
-    _human_type2(email_input, dataRow["User Email"])
+    _human_type2(email_input, _AGENT_EMAIL)
 
     fName_input = page.ele("tag:input@@name=firstname")
     fName_input.click()

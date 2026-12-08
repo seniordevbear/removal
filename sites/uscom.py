@@ -10,6 +10,7 @@ against the captured markup rather than inferred from order:
 Every one is required, so a profile missing any of them is parked as
 needs-data rather than submitted and rejected.
 """
+from lib.email_sender import FROM_EMAIL as _AGENT_EMAIL  # 2026-12-08: form email is ours, never the customer
 from time import sleep
 
 from lib.broker_helpers import (
@@ -47,7 +48,7 @@ def uscom(dataRow, website_name, in_user_email, run_mode):
         except Exception:
             pass
 
-        fill_field(page, "tag:input@@name=input_7", email, timeout=12, broker=broker)
+        fill_field(page, "tag:input@@name=input_7", _AGENT_EMAIL, timeout=12, broker=broker)
         fill_field(page, "tag:input@@name=input_1", first, broker=broker)
         fill_field(page, "tag:input@@name=input_2", last, broker=broker)
         fill_field(page, "tag:input@@name=input_3", address, broker=broker)

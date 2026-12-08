@@ -1,3 +1,4 @@
+from lib.email_sender import FROM_EMAIL as _AGENT_EMAIL  # 2026-12-08: form email is ours, never the customer
 from lib.broker_helpers import (
     safe_chromium_for_broker, find_input, screenshot_step, log_step,
 )
@@ -25,7 +26,7 @@ def adadaptedcom(dataRow, website_name, in_user_email, run_mode):
                 timeout=8.0,
             )
             email_input.click()
-            email_input.input(dataRow.get("User Email") or in_user_email)
+            email_input.input(_AGENT_EMAIL)
             sleep(0.5)
 
             shot = screenshot_step(page, broker, "before_submit")

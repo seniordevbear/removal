@@ -788,7 +788,12 @@ def _submit_arrests_contact_form(page, broker_name, base, dataRow):
         state = (dataRow.get("State") or "").strip()
         addr = (dataRow.get("Address") or dataRow.get("Street") or "").strip()
         zipc = (dataRow.get("Zipcode") or "").strip()
-        reply_to = (dataRow.get("User Email") or "").strip()
+        # 2026-12-08: this used to put the customer's own email in the form's
+        # "your-email" field, so the broker replied straight to the customer.
+        # No customer should receive opt-out mail; the reply address is ours
+        # and the token lets the mailbox sweep tie the reply back to them.
+        from lib.email_sender import FROM_EMAIL as _AGENT_EMAIL
+        reply_to = _AGENT_EMAIL
         where = ", ".join(x for x in (addr, city, " ".join(y for y in (state, zipc) if y)) if x)
         body = (
             "Request to delete personal information (CCPA/CPRA Sec. 1798.105 "
@@ -798,9 +803,9 @@ def _submit_arrests_contact_form(page, broker_name, base, dataRow):
             "personal information:\n\n"
             "  Name:    " + consumer + "\n"
             "  Address: " + (where or "(on file)") + "\n"
-            "  Email:   " + reply_to + "\n\n"
             "This request is submitted by PrivacyDuck (privacyduck.com) as the "
-            "consumer's authorized agent. Please confirm the removal by reply."
+            "consumer's authorized agent. Please confirm the removal by reply "
+            "to this form's contact address." + pd_ref_token(dataRow)
         )
         name_el.click(); name_el.input(consumer or "PrivacyDuck")
         mail_el.click(); mail_el.input(reply_to)
@@ -1315,6 +1320,20 @@ def fetch_authorization_pdf(user_id):
     return data
 
 
+def pd_ref_token(dataRow):
+    """A stable, email-free reference that ties a broker reply back to the
+    customer: " [PD-U<id>]". 2026-12-08: brokers used to reply to the
+    customer directly (Reply-To was the customer's address, and the request
+    body listed it), so every acknowledgement and verification mail landed in
+    the customer's inbox. The owner's rule is that no customer should receive
+    any opt-out mail at all. Replies now come to our own mailbox instead, and
+    this token - carried in the subject, which survives "Re:" - is how the
+    mailbox sweep maps the reply to the right customer without the email.
+    """
+    uid = str(dataRow.get("__user_id__") or "").strip()
+    return (" [PD-U%s]" % uid) if uid.isdigit() else ""
+
+
 def run_ccpa_email_optout(broker_name, dataRow, privacy_email=None,
                            run_mode="non-headless"):
     """Send a CCPA-compliant opt-out + deletion request to the broker's
@@ -1368,7 +1387,7 @@ def run_ccpa_email_optout(broker_name, dataRow, privacy_email=None,
     if not user_email or not user_name:
         raise RuntimeError("dataRow missing Name or User Email; cannot send CCPA request")
 
-    subject = "CCPA / CPRA Right to Opt-Out & Delete Request - " + user_name
+    subject = "CCPA / CPRA Right to Opt-Out & Delete Request - " + user_name + pd_ref_token(dataRow)
 
     body = (
         "Hello,\n\n"
@@ -1387,7 +1406,6 @@ def run_ccpa_email_optout(broker_name, dataRow, privacy_email=None,
         "extension permitted only with notice).\n\n"
         "CONSUMER VERIFICATION INFORMATION:\n"
         "  Name:    " + user_name + "\n"
-        "  Email:   " + user_email + "\n"
         "  Address: " + user_address + "\n"
         "  City:    " + user_city + "\n"
         "  State:   " + user_state + "\n"
@@ -1397,16 +1415,16 @@ def run_ccpa_email_optout(broker_name, dataRow, privacy_email=None,
         "This request covers every record matching the name and address\n"
         "above; where a profile URL is given, that listing specifically.\n\n"
         "If additional identity verification is required, please reply\n"
-        "to this email. The Reply-To header is set to the consumer's\n"
-        "direct email address (above) so any verification challenge\n"
-        "reaches the consumer immediately.\n\n"
+        "to this email; it reaches PrivacyDuck, the consumer's authorized\n"
+        "agent, who holds the consumer's signed authorization and will\n"
+        "complete any verification on the consumer's behalf.\n\n"
         "This request is submitted by PrivacyDuck (https://privacyduck.com),\n"
         "an authorized privacy-rights agent acting on the consumer's\n"
         "behalf pursuant to CCPA Sec. 1798.140(d) and 11 CCR 7063.\n"
         + ("The consumer's signed authorization is attached\n"
            "(PrivacyDuck-Authorization.pdf).\n\n" if auth_pdf else "\n")
-        + "Please confirm receipt and processing directly to the consumer\n"
-        "at the email address above.\n\n"
+        + "Please confirm receipt and processing by reply to this email,\n"
+        "which reaches the consumer's authorized agent.\n\n"
         "Thank you for your prompt compliance.\n\n"
         "-- Sent by PrivacyDuck on behalf of " + user_name + "\n"
         "   https://privacyduck.com\n"
@@ -1415,7 +1433,7 @@ def run_ccpa_email_optout(broker_name, dataRow, privacy_email=None,
     msg = EmailMessage()
     msg["From"] = FROM_EMAIL
     msg["To"] = privacy_email
-    msg["Reply-To"] = user_email
+    msg["Reply-To"] = FROM_EMAIL  # 2026-12-08: never the customer; see pd_ref_token
     msg["Subject"] = subject
     # lets the mailbox sweep map a bounce back to the customer + broker row
     msg["X-PD-Broker"] = broker_name

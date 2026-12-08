@@ -158,6 +158,11 @@ def _record_reply(conn, user_id, broker, category, subject):
 
 _QUOTED_EMAIL = re.compile(r"Email:\s*<?([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})>?", re.I)
 _SUBJECT_NAME = re.compile(r"Request\s*-\s*(.+?)\s*$", re.I)
+# 2026-12-08: the reference token we now put in the subject (and the
+# contact-form body) - "[PD-U<id>]". Since broker replies no longer
+# quote the customer's email (they never see it), this is the primary
+# way a reply is tied back to a customer. Exact id, no ambiguity.
+_REF_TOKEN = re.compile(r"PD-U(\d+)")
 
 
 def _resolve_user(conn, text, subject):
@@ -177,6 +182,19 @@ def _resolve_user(conn, text, subject):
     """
     if not conn:
         return None
+    # 1. the reference token we control, carried in the subject (survives
+    #    "Re:") or the quoted body. Primary since 2026-12-08: replies no longer
+    #    contain the customer's email, because the customer is never exposed.
+    tok = _REF_TOKEN.search(subject or "") or _REF_TOKEN.search(text or "")
+    if tok:
+        cur = conn.cursor()
+        try:
+            cur.execute("SELECT id FROM users WHERE id = %s LIMIT 1", (int(tok.group(1)),))
+            hit = cur.fetchone()
+        finally:
+            cur.close()
+        if hit:
+            return int(hit[0])
     m = _QUOTED_EMAIL.search(text or "")
     if m:
         cur = conn.cursor()
@@ -187,7 +205,9 @@ def _resolve_user(conn, text, subject):
             cur.close()
         if len(hits) == 1:
             return int(hits[0][0])
-    m = _SUBJECT_NAME.search(re.sub(r"^\s*(re|fw|fwd)\s*:\s*", "", subject or "", flags=re.I))
+    _subj = _REF_TOKEN.sub("", subject or "").replace("[PD-U]", "")
+    _subj = re.sub(r"\[\s*\]", "", _subj)
+    m = _SUBJECT_NAME.search(re.sub(r"^\s*(re|fw|fwd)\s*:\s*", "", _subj, flags=re.I))
     if m:
         parts = m.group(1).split()
         if len(parts) >= 2:
