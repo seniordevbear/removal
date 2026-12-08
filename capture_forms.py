@@ -360,6 +360,52 @@ ROUNDGOOGLE = {
 }
 
 
+# 2026-12-08: the 37 brokers the triage tool flags as selector drift - their
+# opt-out forms changed and the scripts look for fields that are gone. Capturing
+# the live form is the only honest way to rewrite the selectors (blind guesses
+# are what caused the silent bugs). One pass gets every current form:
+#   python capture_forms.py drift
+ROUNDDRIFT = {
+    'bumpercom': 'https://bumper.com',
+    'buyerlinkcom': 'https://buyerlink.com',
+    'conversantmediacom': 'https://conversantmedia.com',
+    'coresignalcom': 'https://coresignal.com',
+    'courtcasefindercom': 'https://courtcasefinder.com',
+    'datacloudoptoutoraclecom': 'https://datacloudoptoutoracle.com',
+    'datalinedatacom': 'https://datalinedata.com',
+    'dataveriacom': 'https://dataveria.com',
+    'digitalsegmentcom': 'https://digitalsegment.com',
+    'eltorocom': 'https://eltoro.com',
+    'endatocom': 'https://endato.com',
+    'giantpartnerscom': 'https://giantpartners.com',
+    'greatlakeslistscom': 'https://greatlakeslists.com',
+    'herecom': 'https://here.com',
+    'insideviewcom': 'https://insideview.com',
+    'jmrmediacom': 'https://jmrmedia.com',
+    'kingmarketinggroupcom': 'https://kingmarketinggroup.com',
+    'l2politicalcom': 'https://l2political.com',
+    'leadiqcom': 'https://leadiq.com',
+    'nuwbercom': 'https://nuwber.com',
+    'onlinepeoplesearchcom': 'https://onlinepeoplesearch.com',
+    'optimuscom': 'https://optimus.com',
+    'optoutlexisnexiscom': 'https://optoutlexisnexis.com',
+    'optoutprescreencom': 'https://optoutprescreen.com',
+    'peekyoucom': 'https://peekyou.com',
+    'peoplebynamecom': 'https://peoplebyname.com',
+    'peoplesearchnowcom': 'https://peoplesearchnow.com',
+    'publicrecordreportscom': 'https://publicrecordreports.com',
+    'rainstreetorg': 'https://www.rainstreet.org',
+    'reedelsevierinc3mysitecom': 'https://reedelsevierinc3mysite.com',
+    'smartbackgroundcheckscom': 'https://smartbackgroundchecks.com',
+    'specialtycontactdatabasescom': 'https://specialtycontactdatabases.com',
+    'spglobalcom': 'https://spglobal.com',
+    'syncme': 'https://sync.me',
+    'telephonedirectoriesus': 'https://www.telephonedirectories.us',
+    'texasarrestwarrantsorg': 'https://www.texasarrestwarrants.org',
+    'usdatacorporationcom': 'https://usdatacorporation.com',
+}
+
+
 # Chrome renders its own error page for a dead host, and round 13 saved six
 # NXDOMAIN pages, a 404, a 503 and a parked gambling site all as "ok" - the
 # navigation succeeded, so nothing looked wrong in the log. Classify what came
@@ -461,7 +507,7 @@ def main():
     ok = fail = 0
     dead = []
     arg = sys.argv[1] if len(sys.argv) > 1 else ""
-    targets = {"round2": ROUND2, "round3": ROUND3, "round4": ROUND4, "round5": ROUND5, "round6": ROUND6, "round7": ROUND7, "round8": ROUND8, "round9": ROUND9, "round10": ROUND10, "round11": ROUND11, "round12": ROUND12, "round13": ROUND13, "google": ROUNDGOOGLE}.get(arg, TARGETS)
+    targets = {"round2": ROUND2, "round3": ROUND3, "round4": ROUND4, "round5": ROUND5, "round6": ROUND6, "round7": ROUND7, "round8": ROUND8, "round9": ROUND9, "round10": ROUND10, "round11": ROUND11, "round12": ROUND12, "round13": ROUND13, "google": ROUNDGOOGLE, "drift": ROUNDDRIFT}.get(arg, TARGETS)
     for broker, url in targets.items():
         try:
             page.get(url, timeout=30)
