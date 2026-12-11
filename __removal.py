@@ -18,6 +18,19 @@
 # defaults, or fallback values that get sent to brokers.
 import datetime
 import importlib
+
+# 2026-12-11: the removal payload used to carry the customer's own e-mail as
+# "User Email", and most broker scripts type that into the form's e-mail field
+# - so the broker's acknowledgement went to the customer. The owner's rule is
+# that NO customer ever receives opt-out mail. The default contact address is
+# now ours (a monitored mailbox). The real address is still available as
+# "User Email Real" for the handful of data/e-mail brokers whose opt-out
+# deletes a record identified BY e-mail - there, submitting ours would delete
+# the wrong thing, and a confirmation is the removal working, not spam.
+try:
+    from lib.email_sender import FROM_EMAIL as _AGENT_CONTACT_EMAIL
+except Exception:
+    _AGENT_CONTACT_EMAIL = "confirmation@privacypros.com"
 import os
 import sys
 import threading
@@ -70,7 +83,8 @@ def _build_data_row(email, firstname, lastname, city, zip, state, age,
                   birth_day, birth_month, birth_year, area_code, street, county)]
     return {
         "Verification Email": "webremovals@privacypros.com",
-        "User Email": email or "",
+        "User Email": _AGENT_CONTACT_EMAIL,
+        "User Email Real": email or "",
         "Title": "Ms.",
         "Name": name_full,
         "Age": age if age else "",

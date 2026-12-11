@@ -1,3 +1,6 @@
+# 2026-12-11: opt-out here deletes the record identified BY e-mail, so it
+# uses the customer's real address ('User Email Real'), not the shared
+# agent contact. A confirmation from this broker is the removal working.
 """GetEmails / Retention.com (app.retention.com/optout) — rewritten 2026-10-10.
 
 Captured form: optout-email + optout-zipcode, an "authorized agent" checkbox
@@ -19,7 +22,7 @@ SITE_KEY = "6LdSFZAaAAAAADBGqs4Mm5BHXkBKJ4kZXdnlhf_p"
 
 def getemailscom(dataRow, website_name, in_user_email, run_mode):
     broker = "getemailscom"
-    email = (dataRow.get("User Email") or "").strip()
+    email = (dataRow.get("User Email Real") or dataRow.get("User Email") or "").strip()
     zipc = str(dataRow.get("Zipcode") or "").strip()
     if not email:
         raise missing_pii("User Email")

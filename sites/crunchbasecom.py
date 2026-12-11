@@ -1,3 +1,6 @@
+# 2026-12-11: opt-out here deletes the record identified BY e-mail, so it
+# uses the customer's real address ('User Email Real'), not the shared
+# agent contact. A confirmation from this broker is the removal working.
 """Crunchbase — DataGrail privacy request centre (written 2026-10-12).
 
 New broker from the gap list. preferences.crunchbase.com/form/opt_out is a
@@ -20,7 +23,7 @@ URL = "https://preferences.crunchbase.com/form/opt_out"
 def crunchbasecom(dataRow, website_name, in_user_email, run_mode):
     broker = "crunchbasecom"
     name = (dataRow.get("Name") or "").strip()
-    email = (dataRow.get("User Email") or "").strip()
+    email = (dataRow.get("User Email Real") or dataRow.get("User Email") or "").strip()
     if not name:
         raise RuntimeError(broker + ": no name on this profile")
     if not email:

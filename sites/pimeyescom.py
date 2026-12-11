@@ -711,7 +711,9 @@ def pimeyescom(dataRow, website_name, in_user_email, run_mode):
     """
     face_image_path = dataRow.get("Face Image Path") or ""
     face_filename = dataRow.get("Face Filename") or ""
-    user_email = (in_user_email or dataRow.get("User Email") or "").strip()
+    # 2026-12-11: "User Email" is now the shared agent contact; pimeyes login
+    # wants the real address (or PIMEYES_EMAIL env), so read the real key.
+    user_email = (dataRow.get("User Email Real") or in_user_email or dataRow.get("User Email") or "").strip()
     login_email = (os.getenv("PIMEYES_EMAIL", "") or user_email).strip()
     login_password = os.getenv("PIMEYES_PASSWORD", "").strip()
 

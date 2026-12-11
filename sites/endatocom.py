@@ -1,3 +1,6 @@
+# 2026-12-11: opt-out here deletes the record identified BY e-mail, so it
+# uses the customer's real address ('User Email Real'), not the shared
+# agent contact. A confirmation from this broker is the removal working.
 """Endato / Enformion privacy portal — rewritten 2026-10-10 from the live page.
 
 endato.com/privacy-policy/opt-out/ now redirects to go.enformion.com's portal.
@@ -22,7 +25,7 @@ SITE_KEY = "6LctO8YpAAAAAPjFnOnh1XSs0a0Y2pJCOuMuSDjg"
 def endatocom(dataRow, website_name, in_user_email, run_mode):
     broker = "endatocom"
     name = (dataRow.get("Name") or "").strip()
-    email = (dataRow.get("User Email") or "").strip()
+    email = (dataRow.get("User Email Real") or dataRow.get("User Email") or "").strip()
     if not name:
         raise RuntimeError(broker + ": no name on this profile")
     if not email:

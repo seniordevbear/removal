@@ -1,3 +1,6 @@
+# 2026-12-11: opt-out here deletes the record identified BY e-mail, so it
+# uses the customer's real address ('User Email Real'), not the shared
+# agent contact. A confirmation from this broker is the removal working.
 from lib.broker_helpers import (
     missing_pii,
     safe_chromium_for_broker, find_input, screenshot_step, log_step,
@@ -23,7 +26,7 @@ def dataaxlecom(dataRow, website_name, in_user_email, run_mode):
     city = (dataRow.get("City") or "").strip()
     state_full = _state_full_name(dataRow.get("State") or "")
     zipc = (dataRow.get("Zipcode") or "").strip()
-    email = dataRow.get("User Email") or in_user_email
+    email = dataRow.get("User Email Real") or dataRow.get("User Email") or in_user_email
     # Phone is REQUIRED by this form. Policy (__removal.py): never fabricate
     # PII sent to a broker — a made-up phone could match a real stranger and
     # taints the request's attestation of accuracy. No phone -> honest skip.

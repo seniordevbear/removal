@@ -1,3 +1,6 @@
+# 2026-12-11: opt-out here deletes the record identified BY e-mail, so it
+# uses the customer's real address ('User Email Real'), not the shared
+# agent contact. A confirmation from this broker is the removal working.
 from lib.broker_helpers import (
     missing_pii,
     safe_chromium_for_broker, find_input, screenshot_step, log_step,
@@ -23,7 +26,7 @@ def audienceacuitycom(dataRow, website_name, in_user_email, run_mode):
     address = (dataRow.get("Address") or dataRow.get("Street") or "").strip()
     city = (dataRow.get("City") or "").strip()
     zipc = (dataRow.get("Zipcode") or "").strip()
-    email = dataRow.get("User Email") or in_user_email
+    email = dataRow.get("User Email Real") or dataRow.get("User Email") or in_user_email
     missing = [k for k, v in (("name", first and last), ("email", email)) if not v]
     if missing:
         # step=5 "needs user data", not step=3 "the script broke". The

@@ -1,3 +1,6 @@
+# 2026-12-11: opt-out here deletes the record identified BY e-mail, so it
+# uses the customer's real address ('User Email Real'), not the shared
+# agent contact. A confirmation from this broker is the removal working.
 """People Data Labs — do-not-sell form (written 2026-10-12 from the live page).
 
 New broker from the gap list. peopledatalabs.com/opt-out-form takes a full
@@ -17,7 +20,7 @@ URL = "https://www.peopledatalabs.com/opt-out-form"
 def peopledatalabscom(dataRow, website_name, in_user_email, run_mode):
     broker = "peopledatalabscom"
     name = (dataRow.get("Name") or "").strip()
-    email = (dataRow.get("User Email") or "").strip()
+    email = (dataRow.get("User Email Real") or dataRow.get("User Email") or "").strip()
     if not name:
         raise RuntimeError(broker + ": no name on this profile")
     if not email:

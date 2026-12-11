@@ -1,3 +1,6 @@
+# 2026-12-11: opt-out here deletes the record identified BY e-mail, so it
+# uses the customer's real address ('User Email Real'), not the shared
+# agent contact. A confirmation from this broker is the removal working.
 """Fetcher (app.fetcher.ai/opt-out) — rewritten 2026-10-10 from the live page.
 
 The old script drove a layout that no longer exists (122 crashes in the
@@ -41,7 +44,7 @@ def fetcherai(dataRow, website_name, in_user_email, run_mode):
 
         box("first_name", first)
         box("last_name", last)
-        box("email", (dataRow.get("User Email") or "").strip() or generate_email(name))
+        box("email", (dataRow.get("User Email Real") or dataRow.get("User Email") or "").strip() or generate_email(name))
 
         # reCAPTCHA: the widget renders its own textarea; solve by sitekey read
         # from the page so a key rotation does not silently break the script.

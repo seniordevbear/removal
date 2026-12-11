@@ -1,3 +1,6 @@
+# 2026-12-11: opt-out here deletes the record identified BY e-mail, so it
+# uses the customer's real address ('User Email Real'), not the shared
+# agent contact. A confirmation from this broker is the removal working.
 """LiveRamp — TrustArc data subject request form (written 2026-10-12).
 
 New broker from the gap list, confirmed by 19 sources. The form fields carry
@@ -19,7 +22,7 @@ URL = ("https://submit-irm.trustarc.com/services/validation/"
 def liverampcom(dataRow, website_name, in_user_email, run_mode):
     broker = "liverampcom"
     name = (dataRow.get("Name") or "").strip()
-    email = (dataRow.get("User Email") or "").strip()
+    email = (dataRow.get("User Email Real") or dataRow.get("User Email") or "").strip()
     if not name:
         raise RuntimeError(broker + ": no name on this profile")
     if not email:
