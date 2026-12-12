@@ -63,9 +63,25 @@ class IncompletePII(Exception):
     the broker. Caller should mark the row as needing user attention."""
 
 
+def _contact_email_for(name_full, user_id):
+    """A per-customer address on the forwarding domain, never the customer's own.
+
+    2026-12-12: brokers were e-mailing and phoning customers directly because
+    the payload carried their real address and number. The owner's rule is that
+    the removal code must never touch the customer. This mirrors what 245
+    scripts already did as a fallback (generate_email), but DETERMINISTIC - the
+    same customer always gets the same address, so a broker's confirmation can
+    still be traced back to them, and a retry does not mint a new identity.
+    """
+    import re as _re
+    base = _re.sub(r"[^A-Za-z0-9]+", "_", (name_full or "customer").strip()).strip("_").lower() or "customer"
+    uid = str(user_id or "0")
+    return "%s_u%s@privacyprosremoval.com" % (base[:40], uid)
+
+
 def _build_data_row(email, firstname, lastname, city, zip, state, age,
                     address, phone, birth_day, birth_month, birth_year,
-                    area_code, street, county):
+                    area_code, street, county, user_id=None):
     """Build the dataRow dict broker scripts expect. ALL values are passed
     through unchanged: if the caller has e.g. county="" then we pass "".
     We do NOT substitute defaults here. Validation happens in
@@ -83,7 +99,11 @@ def _build_data_row(email, firstname, lastname, city, zip, state, age,
                   birth_day, birth_month, birth_year, area_code, street, county)]
     return {
         "Verification Email": "webremovals@privacypros.com",
-        "User Email": _AGENT_CONTACT_EMAIL,
+        # Contact details the broker sees. NEVER the customer's own - see
+        # _contact_email_for(). The "* Real" keys carry the customer's actual
+        # details and are read only by the handful of brokers whose opt-out
+        # deletes the record identified BY that e-mail or phone number.
+        "User Email": _contact_email_for(name_full, user_id),
         "User Email Real": email or "",
         "Title": "Ms.",
         "Name": name_full,
@@ -92,8 +112,13 @@ def _build_data_row(email, firstname, lastname, city, zip, state, age,
         "Birth Month": birth_month or "",
         "Birth Year": birth_year or "",
         "Address": address or "",
-        "Area Code": area_code or "",
-        "Phone Number": phone or "",
+        # Blank by default so no customer is ever called. generate_phone_number()
+        # is deliberately NOT used here: it returns ten random digits, which can
+        # be a real stranger's number - brokers would call them instead.
+        "Area Code": "",
+        "Phone Number": "",
+        "Area Code Real": area_code or "",
+        "Phone Number Real": phone or "",
         # 2026-10-04: the PHP seeders never write data->'$.street', so Street
         # was "" for every customer and brokers that read dataRow["Street"]
         # (beenverified, bumper, demyst, affinitysolutions) typed nothing.
@@ -197,8 +222,7 @@ def removal(sio, target_domain, site_url, req_id, user_id, email, firstname,
     data_row = _build_data_row(
         email, firstname, lastname, city, zip, state, age,
         address, phone, birth_day, birth_month, birth_year,
-        area_code, street, county,
-    )
+        area_code, street, county, user_id=user_id)
 
     data_row["__user_id__"] = user_id  # for per-user throttles in helpers
     # The listing URL the dashboard/scan recorded for this broker, if any.

@@ -1,3 +1,6 @@
+# 2026-12-12: this broker's opt-out removes the listing identified BY phone
+# number, so it reads the customer's real number ('Phone Number Real').
+# Every other broker gets a blank phone so no customer is ever called.
 from DrissionPage import ChromiumPage, ChromiumOptions
 from time import sleep
 import random, sys, requests
@@ -55,7 +58,7 @@ def fill_input_data(page, dataRow) :
     fName = dataRow["Name"].split()[0] # split string based on space to get first name
     lName = dataRow["Name"].split()[-1]# split string based on space to get last name 
 
-    telephone_str = "https://www.telephonedirectories.us/Phone/" + dataRow["Phone Number"]
+    telephone_str = "https://www.telephonedirectories.us/Phone/" + (dataRow.get("Phone Number Real") or dataRow.get("Phone Number"))
     phone_input = page.ele("tag:input@@name=url")
     phone_input.click()
     sleep(random.uniform(0.1,0.5))
