@@ -365,6 +365,28 @@ ROUNDGOOGLE = {
 # the live form is the only honest way to rewrite the selectors (blind guesses
 # are what caused the silent bugs). One pass gets every current form:
 #   python capture_forms.py drift
+#
+# 2026-12-13: 26 of these 37 have no opt-out URL in sites_data.php, so this dict
+# was filled with their homepage. A homepage capture is worse than no capture:
+# it looks like evidence. courtcasefinder's homepage people-search form
+# (firstName/lastName/city) was read as its opt-out form and committed over the
+# working InfoPay selectors (463b245, reverted in 047944f) - the script loads
+# /optout, which the capture never fetched. Those brokers are now listed in
+# NO_OPTOUT_URL: still captured (the footer is often where the real opt-out
+# link hides) but written as homepage__<broker>.html and logged HOME, so no
+# selector can be lifted from one by accident. Find the real form, put it in
+# sites_data.php, then capture it.
+NO_OPTOUT_URL = {
+    'buyerlinkcom', 'coresignalcom', 'courtcasefindercom', 'datalinedatacom',
+    'dataveriacom', 'digitalsegmentcom', 'eltorocom', 'endatocom',
+    'giantpartnerscom', 'greatlakeslistscom', 'herecom', 'jmrmediacom',
+    'kingmarketinggroupcom', 'l2politicalcom', 'onlinepeoplesearchcom',
+    'optimuscom', 'peoplebynamecom', 'publicrecordreportscom', 'rainstreetorg',
+    'reedelsevierinc3mysitecom', 'specialtycontactdatabasescom', 'spglobalcom',
+    'syncme', 'telephonedirectoriesus', 'texasarrestwarrantsorg',
+    'usdatacorporationcom',
+}
+
 ROUNDDRIFT = {
     'bumpercom': 'https://www.beenverified.com/app/optout/search',
     'buyerlinkcom': 'https://buyerlink.com',
@@ -526,13 +548,33 @@ def main():
                 time.sleep(5)
             if "just a moment" in (page.title or "").lower():
                 log("CF    %-28s still behind the Cloudflare challenge after 60s" % broker)
-            with open(os.path.join(OUT, broker + ".html"), "w", encoding="utf-8") as f:
-                f.write(page.html)
-            page.get_screenshot(os.path.join(OUT, broker + ".png"), full_page=True)
+            homepage_only = broker in NO_OPTOUT_URL
+            stem = ("homepage__" + broker) if homepage_only else broker
+            # Provenance in the file itself: which URL was asked for, where it
+            # landed, and whether this is the opt-out page or just a homepage.
+            # Reading selectors out of a capture is only safe with this header.
+            header = (
+                "<!-- capture_forms.py %s\n"
+                "     broker:    %s\n"
+                "     requested: %s\n"
+                "     landed:    %s\n"
+                "     source:    %s\n"
+                "-->\n" % (
+                    time.strftime("%Y-%m-%d %H:%M:%S"), broker, url, page.url,
+                    "HOMEPAGE - no opt-out URL known; do NOT take selectors from this"
+                    if homepage_only else "broker's opt-out URL from sites_data.php",
+                )
+            )
+            with open(os.path.join(OUT, stem + ".html"), "w", encoding="utf-8") as f:
+                f.write(header + page.html)
+            page.get_screenshot(os.path.join(OUT, stem + ".png"), full_page=True)
             why = classify(page.html, page.title, url, page.url)
             if why:
                 log("DEAD  %-28s %s  (%s)" % (broker, page.url, why))
                 dead.append((broker, why))
+            elif homepage_only:
+                log("HOME  %-28s %s  (homepage only - no opt-out URL on file)"
+                    % (broker, page.url))
             else:
                 log("ok    %-28s %s" % (broker, page.url))
                 ok += 1
