@@ -1,6 +1,3 @@
-# 2026-12-12: this broker's opt-out removes the listing identified BY phone
-# number, so it reads the customer's real number ('Phone Number Real').
-# Every other broker gets a blank phone so no customer is ever called.
 from DrissionPage import ChromiumPage, ChromiumOptions
 from time import sleep
 import json
@@ -92,7 +89,7 @@ def goreversephonecom(dataRow, website_name, in_user_email, run_mode) :
             City          : {dataRow["City"]}
             State         : {dataRow["State"]}
             ZipCode       : {dataRow["Zipcode"]}
-            Phone number  : {(dataRow.get("Phone Number Real") or dataRow.get("Phone Number"))}
+            Phone number  : {dataRow["Phone Number"]}
         """
         send_email(TO_EMAIL, EMAIL_TITLE, EMAIL_CONTENT)        
 

@@ -112,13 +112,12 @@ def _build_data_row(email, firstname, lastname, city, zip, state, age,
         "Birth Month": birth_month or "",
         "Birth Year": birth_year or "",
         "Address": address or "",
-        # Blank by default so no customer is ever called. generate_phone_number()
-        # is deliberately NOT used here: it returns ten random digits, which can
-        # be a real stranger's number - brokers would call them instead.
-        "Area Code": "",
-        "Phone Number": "",
-        "Area Code Real": area_code or "",
-        "Phone Number Real": phone or "",
+        # The real number stays: the owner confirmed (2026-12-13) that brokers
+        # need it to match the listing, and calls were not what customers were
+        # complaining about. Only the e-mail address is substituted - see
+        # _contact_email_for() above.
+        "Area Code": area_code or "",
+        "Phone Number": phone or "",
         # 2026-10-04: the PHP seeders never write data->'$.street', so Street
         # was "" for every customer and brokers that read dataRow["Street"]
         # (beenverified, bumper, demyst, affinitysolutions) typed nothing.

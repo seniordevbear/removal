@@ -1,6 +1,3 @@
-# 2026-12-12: this broker's opt-out removes the listing identified BY phone
-# number, so it reads the customer's real number ('Phone Number Real').
-# Every other broker gets a blank phone so no customer is ever called.
 from DrissionPage import ChromiumPage, ChromiumOptions
 from time import sleep
 import random
@@ -55,7 +52,7 @@ def fill_input_data(page, dataRow) :
     # the phone number, then click the Remove link beside the listing.
     import re as _re
     helpers = __import__("lib.broker_helpers", fromlist=["missing_pii", "log_step"])
-    phone = _re.sub(r"\D", "", dataRow.get("Phone Number Real") or dataRow.get("Phone Number") or "")
+    phone = _re.sub(r"\D", "", dataRow.get("Phone Number") or "")
     if len(phone) == 11 and phone.startswith("1"):
         phone = phone[1:]
     if len(phone) != 10:
