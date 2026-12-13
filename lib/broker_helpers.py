@@ -1608,12 +1608,19 @@ def solve_image_captcha_element(page, img_ele, broker):
 def set_turnstile_response(page, token):
     """Write a solved Cloudflare Turnstile token into every
     cf-turnstile-response input on the page (sites render one per widget,
-    sometimes two for the same widget)."""
-    page.run_js(
+    sometimes two for the same widget).
+
+    Returns the number of fields written. Callers that cannot submit without
+    a token (smartbackgroundchecks) check it: when the widget script has not
+    run, there is no field, the forEach silently matches nothing and the POST
+    comes back with a generic error that looks like a broker fault.
+    """
+    return page.run_js(
         "var t=arguments[0];"
-        "document.querySelectorAll(\"input[name='cf-turnstile-response'],"
-        "textarea[name='cf-turnstile-response']\")"
-        ".forEach(function(e){e.value=t;});", token)
+        "var n=document.querySelectorAll(\"input[name='cf-turnstile-response'],"
+        "textarea[name='cf-turnstile-response']\");"
+        "n.forEach(function(e){e.value=t;});"
+        "return n.length;", token)
 
 
 def wait_text(page, needles, timeout=10):
