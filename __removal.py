@@ -63,6 +63,32 @@ class IncompletePII(Exception):
     the broker. Caller should mark the row as needing user attention."""
 
 
+# 2026-12-15: the owner's rule, verbatim: "make sure none of our clients get
+# removal emails at all ... use a generated email address ... not touch the
+# customer." The real address therefore does not travel in the payload at
+# all unless a broker is explicitly allow-listed by the owner (env
+# REAL_EMAIL_BROKERS, comma-separated) - by construction, not by each of 649
+# scripts remembering the rule. That is what makes the leak impossible rather
+# than merely unlikely.
+#
+# The brokers below key their records BY e-mail: submit our address and they
+# delete nothing while we mark the row removed. Submitting the customer's
+# address makes them e-mail the customer, which is the thing forbidden. There
+# is no honest automated path for them without the owner's say-so, so they
+# stop at step=5 with the reason spelled out, and the row says "needs the
+# customer's own e-mail" instead of "removed". Allow-listing one in
+# REAL_EMAIL_BROKERS lets it run with the real address again.
+EMAIL_KEYED_BROKERS = frozenset({
+    "audienceacuitycom", "endatocom", "crunchbasecom", "dataaxlecom",
+    "fetcherai", "getemailscom", "liverampcom", "peopledatalabscom",
+})
+
+
+def _real_email_allowed(target_domain):
+    allow = {x.strip().lower() for x in os.getenv("REAL_EMAIL_BROKERS", "").split(",") if x.strip()}
+    return (target_domain or "").lower() in allow
+
+
 def _contact_email_for(name_full, user_id):
     """A per-customer address on the forwarding domain, never the customer's own.
 
@@ -224,6 +250,21 @@ def removal(sio, target_domain, site_url, req_id, user_id, email, firstname,
         area_code, street, county, user_id=user_id)
 
     data_row["__user_id__"] = user_id  # for per-user throttles in helpers
+
+    # The customer's own address leaves the payload here unless the owner
+    # allow-listed this broker. Scripts that read "User Email Real" get
+    # nothing and fall through to the generated address - and the ones for
+    # which that would be a silent no-op are stopped just below.
+    if not _real_email_allowed(target_domain):
+        data_row["User Email Real"] = ""
+        if target_domain in EMAIL_KEYED_BROKERS:
+            print(
+                "[REMOVAL_SKIPPED_NEEDS_CUSTOMER_EMAIL] req_id={} user_id={} domain={} "
+                "broker keys records by e-mail; owner rule forbids using the customer's "
+                "(set REAL_EMAIL_BROKERS to allow)".format(req_id, user_id, target_domain),
+                file=sys.stderr, flush=True,
+            )
+            raise IncompletePII(["customer_email_consent"])
     # The listing URL the dashboard/scan recorded for this broker, if any.
     # Email-path brokers ask for it ("link to the profile" — information.com,
     # 2026-09-18) and the CCPA template includes it when present.

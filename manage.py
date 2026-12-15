@@ -917,8 +917,26 @@ def _set_step(conn, row_id, new_step, reason=None):
             log.exception("step %s id=%s: reason write failed, "
                           "falling back to plain update", new_step, row_id)
             conn.rollback()
-            _execute_with_lock_retry(cur, "UPDATE results SET step = %s WHERE id = %s",
-                                     (new_step, row_id))
+            # 2026-12-15: the plain fallback left whatever reason was already
+            # on the row. 318 rows failed in 29 seconds on 11 Dec this way and
+            # each still carried an error from 2-3 OCTOBER with a December
+            # updated_at, so the triage tool, the watchdog and I all read
+            # two-month-old failures as the current ones. Write an ASCII-only
+            # placeholder with NOW() first (the usual cause is a reason the
+            # JSON column will not take); only if that fails too, bare step.
+            placeholder = ("reason unrecordable (%s); see VPS log %s"
+                           % (type(reason).__name__ if reason else "none",
+                              time.strftime("%Y-%m-%d %H:%M")))
+            try:
+                _execute_with_lock_retry(
+                    cur,
+                    "UPDATE results SET step = %s, data = JSON_SET(COALESCE(data, '{}'), '"
+                    + _ERR_KEY + "', %s, '" + _ERR_AT_KEY + "', NOW()) WHERE id = %s",
+                    (new_step, placeholder, row_id))
+            except Exception:
+                conn.rollback()
+                _execute_with_lock_retry(cur, "UPDATE results SET step = %s WHERE id = %s",
+                                         (new_step, row_id))
         conn.commit()
         # 2026-10-03: successes used to be silent, so the daily logs showed
         # only failures and no success rate could be read from them.
@@ -1816,6 +1834,12 @@ def _requeue_recovered_pii():
                 "'%s'" % v.upper().replace("'", "''")
                 for v in list(_US_STATE_FULL.keys()) + list(_US_STATE_FULL.values()))
             field_ok = (
+                # 2026-12-15: customer_email_consent is not a field anyone can
+                # fill in - the owner forbade using the customer's e-mail for
+                # e-mail-keyed brokers (see __removal.EMAIL_KEYED_BROKERS). Its
+                # name contains "email", so the %Email% clause below would call
+                # it recovered on every pass and loop the row 5 -> 0 -> 5 hourly.
+                "  AND {r} NOT LIKE 'missing_pii:customer_email_consent%' "
                 "  AND ({r} = '' OR {r} NOT LIKE 'missing_pii:%' OR ("
                 "       ({r} NOT LIKE '%City%'       OR TRIM(COALESCE(u.city, '')) <> '') "
                 "   AND ({r} NOT LIKE '%State%'      OR UPPER(TRIM(COALESCE(u.state, ''))) IN ({us})) "
@@ -1886,6 +1910,9 @@ def _requeue_fixed_domains():
                 "  JOIN users u ON u.id = r2.user_id "
                 "WHERE r2.kind = 1 AND r2.step = 3 "
                 "  AND COALESCE(r2.data->>'$.fixed_retry', 0) = 0 "
+                # a row the broker answered (refused / needs verification) is
+                # not a broken script; resubmitting it just gets the same reply
+                "  AND COALESCE(r2.data->>'$.pipeline_last_error', '') NOT LIKE 'broker says %' "
                 + ("  AND " + _covered_by_a_plan("u.id", users_alias="u") + " "
                    if REMOVAL_PAID_USERS_ONLY else "")
                 + "  AND EXISTS (SELECT 1 FROM results s "
@@ -2092,6 +2119,13 @@ def maintenance_loop():
         _requeue_fixed_domains()
         _probe_dead_domains()
         _requeue_restored_modules()
+        # Tell the server what this process is (commit, solver key, balance)
+        # so "what is the VPS actually running?" has an answer on the server.
+        try:
+            from lib.status_report import send_status
+            send_status()
+        except Exception:
+            log.exception("status report failed")
 
 
 # The only two brokers that drive the real desktop mouse/keyboard via
@@ -2976,5 +3010,14 @@ if "--reset-claims" in sys.argv:
 
 
 if __name__ == "__main__":
+    # 2026-12-15: say what this build is before doing any work. The commit,
+    # the solver key fingerprint and that account's balance were all
+    # invisible from the server for three days; now they are the first
+    # lines of every run, and the server gets a copy.
+    try:
+        from lib.status_report import preflight, send_status
+        send_status(preflight())
+    except Exception:
+        log.exception("startup preflight failed (continuing)")
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as executor:
         executor.map(runs, range(6))

@@ -98,23 +98,32 @@ def _bounced_address(text):
     return None
 
 
-def _mark_row(conn, user_id, broker, step, reason):
+def _mark_row(conn, user_id, broker, step, reason, only_steps=None):
+    """only_steps: restrict to rows currently at these steps. A broker reply
+    that un-removes a row must touch step=2 only - the same (user, broker)
+    pair can hold a retired step=4 or a missing-PII step=5 row, and those
+    must not be dragged back into the retry queue by a stray e-mail."""
     if not (conn and user_id and broker):
         return 0
     cur = conn.cursor()
     try:
+        guard = ""
+        params_tail = (user_id, broker)
+        if only_steps:
+            guard = " AND step IN (%s)" % ",".join(["%s"] * len(only_steps))
+            params_tail = params_tail + tuple(int(x) for x in only_steps)
         if reason:
             cur.execute(
                 "UPDATE results SET step = %s, data = JSON_SET(COALESCE(data, '{}'), "
                 "'$.pipeline_last_error', %s, '$.pipeline_last_error_at', NOW()) "
-                "WHERE user_id = %s AND target_domain = %s AND kind = 1",
-                (step, reason[:255], user_id, broker))
+                "WHERE user_id = %s AND target_domain = %s AND kind = 1" + guard,
+                (step, reason[:255]) + params_tail)
         else:
             cur.execute(
                 "UPDATE results SET step = %s, last_removed_at = NOW(), data = JSON_REMOVE(COALESCE(data, '{}'), "
                 "'$.pipeline_last_error', '$.pipeline_last_error_at') "
-                "WHERE user_id = %s AND target_domain = %s AND kind = 1",
-                (step, user_id, broker))
+                "WHERE user_id = %s AND target_domain = %s AND kind = 1" + guard,
+                (step,) + params_tail)
         conn.commit()
         return cur.rowcount
     finally:
@@ -301,6 +310,25 @@ def sweep_once(conn=None):
                         user_id = _resolve_user(conn, text, subject)
                     if broker and user_id and category not in ("autoreply", "unclassified"):
                         n = _record_reply(conn, int(user_id), broker, category, subject)
+                        # 2026-12-15: "refused" and "needs_verification" both
+                        # mean the removal has NOT happened (lib/broker_replies
+                        # MEANING), yet 41 such rows sat at step=2 "removed" -
+                        # 38 of them paying customers - because a row is marked
+                        # removed the moment the script returns, before the
+                        # broker has said anything. no_data_found stays the
+                        # owner's call (it is often "you were never listed").
+                        # These two are not ambiguous: the row goes to step=3
+                        # with the broker's own words as the reason, so it is
+                        # retried or escalated instead of reported as done.
+                        if category in ("refused", "needs_verification"):
+                            try:
+                                flipped = _mark_row(conn, int(user_id), broker, 3,
+                                                    "broker says %s: %s" % (category, (subject or "")[:120]),
+                                                    only_steps=(2,))
+                                if flipped:
+                                    stats["rows_unremoved"] = stats.get("rows_unremoved", 0) + flipped
+                            except Exception:
+                                log.exception("could not flip %s/%s after %s", user_id, broker, category)
                         if n:
                             stats["replies_recorded"] = stats.get("replies_recorded", 0) + n
                             stats.setdefault("by_category", {})
