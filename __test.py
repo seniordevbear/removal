@@ -7,8 +7,10 @@ from lib.common import generate_email, generate_phone_number
 from twocaptcha import TwoCaptcha
 from lib.email_verification import do_email_verification
 
-api_key = "c1f41f9edead3997c405c3a31d00687c"
-solver = TwoCaptcha(api_key)
+# The key comes from TWOCAPTCHA_API_KEY via lib.captcha - never inline. The
+# literal that used to sit here pointed at an account that is now drained.
+from lib.captcha import get_solver
+solver = get_solver()
 
 now = datetime.datetime.now()
 current_date = now.strftime("%Y-%m-%d")
@@ -188,8 +190,7 @@ try :
 
     sleep(1)
 
-    apiKey = "c1f41f9edead3997c405c3a31d00687c"
-    solver = TwoCaptcha(apiKey)
+    solver = get_solver()
     print("Captcha is solving...")
     try :
         result = solver.audio("__downloaded.mp3", lang="en")

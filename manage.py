@@ -392,6 +392,7 @@ try:
     from twocaptcha import TwoCaptcha as _TC
     _orig_tc_init = _TC.__init__
     _TC_PARAMS = _inspect2.signature(_orig_tc_init).parameters
+    _TC_KEY_ENV = "TWOCAPTCHA_API_KEY"
     _TC_DEFAULTS = {
         "defaultTimeout": float(os.getenv("CAPTCHA_TIMEOUT", "120")),
         "recaptchaTimeout": float(os.getenv("CAPTCHA_RECAPTCHA_TIMEOUT", "180")),
@@ -402,9 +403,40 @@ try:
     if not _TC_APPLY:
         raise RuntimeError("TwoCaptcha.__init__ takes none of the timeout kwargs")
 
+    # The same 122 scripts also read the key themselves, almost all as
+    #     os.getenv("TWOCAPTCHA_API_KEY", "")
+    # so an unset variable hands TwoCaptcha an empty string. The client sends
+    # it anyway and 2captcha answers ERROR_WRONG_USER_KEY, which from the
+    # outside is indistinguishable from the solver being down - and when it
+    # happens at startup it happens to all 122 at once. lib.captcha raises a
+    # named error instead; patching it in here means a script does not have to
+    # be migrated to benefit. A key that was passed explicitly is never
+    # second-guessed.
+    _TC_FIRST_PARAM = next((n for n in list(_TC_PARAMS)[1:]), None)
+    _tc_key_warned = []
+
+    def _tc_key_or_env(a, kw):
+        """The key this construction would use, repaired from the env if blank."""
+        if _TC_FIRST_PARAM != "apiKey":
+            return a, kw          # unfamiliar client: change nothing
+        passed = a[0] if a else kw.get("apiKey")
+        if str(passed or "").strip():
+            return a, kw
+        from lib.captcha import get_api_key   # raises if genuinely unset
+        key = get_api_key()
+        if not _tc_key_warned:
+            _tc_key_warned.append(True)
+            log.warning("a broker built TwoCaptcha() with no key; using %s "
+                        "from the environment", _TC_KEY_ENV)
+        if a:
+            return (key,) + tuple(a[1:]), kw
+        kw["apiKey"] = key
+        return a, kw
+
     def _tc_init_with_timeouts(self, *a, **kw):
         for _k, _v in _TC_APPLY.items():
             kw.setdefault(_k, _v)
+        a, kw = _tc_key_or_env(a, kw)
         _orig_tc_init(self, *a, **kw)
 
     _TC.__init__ = _tc_init_with_timeouts
