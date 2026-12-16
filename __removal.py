@@ -78,9 +78,17 @@ class IncompletePII(Exception):
 # stop at step=5 with the reason spelled out, and the row says "needs the
 # customer's own e-mail" instead of "removed". Allow-listing one in
 # REAL_EMAIL_BROKERS lets it run with the real address again.
+# 2026-12-16, after the owner asked whether these are really e-mail-only:
+# they are not. Seven of the eight take the name as well (endato and fetcher:
+# first/last/e-mail; data axle and audience acuity: name, address, phone;
+# crunchbase, liveramp, people data labs: name). The 11 Dec claim that they
+# "delete the record identified BY e-mail" was an assumption. Those seven now
+# run with the name and our generated address, and the broker's reply says
+# whether it found the person - the mailbox sweep records no_data_found. Only
+# getemails.com asks for nothing but an e-mail and a zip, so it alone stays
+# parked until the owner allow-lists it.
 EMAIL_KEYED_BROKERS = frozenset({
-    "audienceacuitycom", "endatocom", "crunchbasecom", "dataaxlecom",
-    "fetcherai", "getemailscom", "liverampcom", "peopledatalabscom",
+    "getemailscom",
 })
 
 
