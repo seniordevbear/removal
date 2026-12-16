@@ -72,3 +72,7 @@ capture_forms/
 # never belongs in a repo even when it is a dead test key.
 cert.pem
 key.pem
+
+# runtime counters written beside the code (daily e-mail budgets); never commit
+email_sender_counter.json
+ccpa_counter.json
