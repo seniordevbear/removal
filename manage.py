@@ -2528,6 +2528,13 @@ def _process_removal_row(row):
                 # Retry transient DOM errors once right away, in a fresh
                 # browser, before counting a crash.
                 attempt = 0
+                # Forget any sent-mail evidence a previous row on this thread
+                # left behind, so nothing can be filed under the wrong customer.
+                try:
+                    from lib.email_sender import take_last_sent_evidence
+                    take_last_sent_evidence()
+                except Exception:
+                    pass
                 while True:
                     try:
                         path = removal_dispatch(
@@ -2563,6 +2570,15 @@ def _process_removal_row(row):
                 "id": row["id"], "user_id": row["user_id"],
                 "target_domain": row["target_domain"], "kind": 1,
             }, room=str(row["user_id"]))
+            if not path:
+                # 2026-12-16: 78 e-mail scripts return None. If this thread sent
+                # a mail for this row, send_email saved it as a .eml - that is
+                # the evidence, and it is what the customer's report shows.
+                try:
+                    from lib.email_sender import take_last_sent_evidence
+                    path = take_last_sent_evidence()
+                except Exception:
+                    path = None
             if path and os.path.exists(path):
                 upload_file_to_server(
                     REMOVAL_UPLOAD_URL_TEMPLATE.format(

@@ -110,6 +110,9 @@ def build_status(extra=None):
             st["captcha_balance_error"] = ("%s: %s" % (type(e).__name__, e))[:160]
     except Exception as e:                       # noqa: BLE001
         st["captcha_key"] = "error: %s" % e
+    # Can this machine send opt-out e-mail at all? On 15 Dec it silently
+    # could not, and 15 rows were marked removed with nothing sent.
+    st["email_configured"] = bool((os.getenv("CONFIRMATION_EMAIL_PASSWORD") or "").strip())
     for k in ("REMOVAL_CONCURRENCY", "CCPA_TOTAL_PER_DAY", "REMOVAL_TARGET_DAYS_PER_USER",
               "REMOVAL_ROW_TIMEOUT_SECONDS", "REMOVAL_PAID_USERS_ONLY"):
         v = os.getenv(k)
@@ -159,4 +162,9 @@ def preflight():
                   "wrong account entirely", st.get("captcha_key"), bal)
     else:
         log.info("2captcha: key=%s balance $%.2f", st.get("captcha_key"), bal)
+    if not st.get("email_configured"):
+        log.error("e-mail: CONFIRMATION_EMAIL_PASSWORD is NOT set - every e-mail "
+                  "broker (78 scripts + the CCPA batch) will fail until it is")
+    else:
+        log.info("e-mail: sender configured")
     return st
